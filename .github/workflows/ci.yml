@@ -52,10 +52,10 @@ jobs:
           mkdir -p .ci/aci/lib
 
           docker exec "$SHENTONG_CONTAINER" sh -lc 'env | sort || true'
-          ACI_LIB="$(
+          find_aci_lib() {
             docker exec "$SHENTONG_CONTAINER" sh -lc '
               set -eu
-              for root in "${SZ_OSCAR_HOME:-}" /opt /home /usr/local /usr /; do
+              for root in "${SZ_OSCAR_HOME:-}" /opt/ShenTong /opt/shentong_packs /opt /usr/local /usr; do
                 [ -n "$root" ] || continue
                 [ -d "$root" ] || continue
                 found="$(find "$root" -type f -name libaci.so 2>/dev/null | head -n 1 || true)"
@@ -65,8 +65,31 @@ jobs:
                 fi
               done
               exit 1
-            '
-          )"
+            ' || true
+          }
+
+          ACI_LIB=""
+          for attempt in $(seq 1 60); do
+            ACI_LIB="$(find_aci_lib)"
+            if [ -n "$ACI_LIB" ]; then
+              break
+            fi
+            echo "等待容器完成神通安装并生成 libaci.so: ${attempt}/60"
+            docker logs --tail 20 "$SHENTONG_CONTAINER" || true
+            sleep 5
+          done
+
+          if [ -z "$ACI_LIB" ]; then
+            echo "未在容器中找到 libaci.so，输出候选动态库和 ACI 文件用于定位。"
+            docker exec "$SHENTONG_CONTAINER" sh -lc '
+              find /opt/ShenTong /opt/shentong_packs /usr/local /usr \
+                -maxdepth 6 \
+                -type f \( -name "*.so" -o -iname "*aci*" \) \
+                2>/dev/null | sort | head -300
+            ' || true
+            exit 1
+          fi
+
           ACI_LIB_DIR="$(dirname "$ACI_LIB")"
           docker cp "$SHENTONG_CONTAINER:$ACI_LIB_DIR/." .ci/aci/lib/
 
