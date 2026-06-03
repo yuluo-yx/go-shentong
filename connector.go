@@ -5,15 +5,15 @@ package shentong
 
 import (
 	"context"
+	"io"
 	"database/sql/driver"
-	"io/ioutil"
 	"log"
 )
 
 // NewConnector returns a new database connector
 func NewConnector(hosts ...string) driver.Connector {
 	return &Connector{
-		Logger: log.New(ioutil.Discard, "", 0),
+		Logger: log.New(io.Discard, "", 0),
 	}
 }
 
@@ -28,7 +28,7 @@ func (connector *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 		logger: connector.Logger,
 	}
 	if conn.logger == nil {
-		conn.logger = log.New(ioutil.Discard, "", 0)
+		conn.logger = log.New(io.Discard, "", 0)
 	}
 
 	return conn, nil

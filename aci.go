@@ -5,9 +5,9 @@ import "C"
 
 import (
 	"database/sql/driver"
+	"io"
 	"errors"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"strconv"
 	"strings"
@@ -164,7 +164,7 @@ func (drv *DriverStruct) Open(dsnString string) (driver.Conn, error) {
 		logger:        drv.Logger,
 	}
 	if conn.logger == nil {
-		conn.logger = log.New(ioutil.Discard, "", 0)
+		conn.logger = log.New(io.Discard, "", 0)
 	}
 
 	// environment handle

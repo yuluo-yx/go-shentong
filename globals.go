@@ -10,9 +10,9 @@ import "C"
 
 import (
 	"context"
+	"io"
 	"database/sql"
 	"errors"
-	"io/ioutil"
 	"log"
 	"reflect"
 	"regexp"
@@ -153,7 +153,7 @@ var (
 
 	// Driver is the sql driver
 	Driver = &DriverStruct{
-		Logger: log.New(ioutil.Discard, "", 0),
+		Logger: log.New(io.Discard, "", 0),
 	}
 
 	timeLocations []*time.Location
