@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GO_VERSION: "1.25.8"
+  SHENTONG_IMAGE: "shentongdata/shentongdb:7.0.8.191204-342"
+  SHENTONG_CONTAINER: "go-shentong-e2e"
+  SHENTONG_PORT: "2003"
+  SHENTONG_DATABASE: "OSCRDB"
+  SHENTONG_E2E_DSN: "SYSDBA/SYSDBA@127.0.0.1:2003/OSCRDB?questionph=true"
+
+jobs:
+  test:
+    name: Go 1.25.8 + Shentong E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+
+      - name: Install system dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y pkg-config
+          sudo apt-get install -y libaio1 || sudo apt-get install -y libaio1t64
+
+      - name: Start ShentongDB container
+        run: |
+          set -euxo pipefail
+          docker pull "$SHENTONG_IMAGE"
+          docker run -d \
+            --name "$SHENTONG_CONTAINER" \
+            -p "${SHENTONG_PORT}:2003" \
+            "$SHENTONG_IMAGE"
+          docker ps --filter "name=$SHENTONG_CONTAINER"
+
+      - name: Prepare ACI client library
+        run: |
+          set -euxo pipefail
+          mkdir -p .ci/aci/lib
+
+          docker exec "$SHENTONG_CONTAINER" sh -lc 'env | sort || true'
+          ACI_LIB="$(
+            docker exec "$SHENTONG_CONTAINER" sh -lc '
+              set -eu
+              for root in "${SZ_OSCAR_HOME:-}" /opt /home /usr/local /usr /; do
+                [ -n "$root" ] || continue
+                [ -d "$root" ] || continue
+                found="$(find "$root" -type f -name libaci.so 2>/dev/null | head -n 1 || true)"
+                if [ -n "$found" ]; then
+                  printf "%s\n" "$found"
+                  exit 0
+                fi
+              done
+              exit 1
+            '
+          )"
+          ACI_LIB_DIR="$(dirname "$ACI_LIB")"
+          docker cp "$SHENTONG_CONTAINER:$ACI_LIB_DIR/." .ci/aci/lib/
+
+          cat > .ci/aci/aci.pc <<EOF
+          includedir=${GITHUB_WORKSPACE}/include
+          libdir=${GITHUB_WORKSPACE}/.ci/aci/lib
+
+          Name: aci
+          Description: ShenTong Database Client
+          Version: 7.0.8
+          Cflags: -I\${includedir}
+          Libs: -L\${libdir} -laci
+          EOF
+
+          export PKG_CONFIG_PATH="${GITHUB_WORKSPACE}/.ci/aci"
+          pkg-config --cflags --libs aci
+          ldd .ci/aci/lib/libaci.so || true
+
+      - name: Go test
+        env:
+          CGO_ENABLED: "1"
+          PKG_CONFIG_PATH: ${{ github.workspace }}/.ci/aci
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/aci/lib
+        run: |
+          set -euxo pipefail
+          go version
+          go test -count=1 ./...
+
+      - name: Shentong E2E test
+        env:
+          CGO_ENABLED: "1"
+          PKG_CONFIG_PATH: ${{ github.workspace }}/.ci/aci
+          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/aci/lib
+        run: |
+          set -euxo pipefail
+          go test -tags e2e -count=1 -v ./...
+
+      - name: Dump ShentongDB logs
+        if: always()
+        run: |
+          docker ps -a --filter "name=$SHENTONG_CONTAINER" || true
+          docker logs "$SHENTONG_CONTAINER" || true
