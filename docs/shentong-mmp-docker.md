@@ -7,11 +7,12 @@
 当前仓库可以确认的事实只有两类：
 
 - 驱动侧头文件暴露了 MPP 相关 ACI 属性：`ACI_ATTR_MPP_IMP`、`ACI_ATTR_MPP_LOAD_NODENUM` 和 `ACI_ATTR_ENABLE_DISPATCH`。
-- 本次 CI 采用的单节点镜像为 `shentongdata/shentongdb:7.0.8.191204-342`，目标是验证 go-shentong 在 Go 1.25.8 下可以通过仓库内置 ACI 客户端连接单节点神通数据库。
+- 本次 CI 采用的单节点镜像为 `teamide/shentong:7.0.8`，目标是验证 go-shentong 在 Go 1.25.8 下可以通过仓库内置 ACI 客户端连接单节点神通数据库。
+- 单节点镜像默认连接信息来自当前验证参考：端口 `2003`，用户名 `sysdba`，密码 `szoscar55`，默认数据库 `OSRDB`。
 
 尚未确认的部分：
 
-- 该 Docker 镜像是否内置 MMP/MMPD 多节点启动脚本。
+- `teamide/shentong:7.0.8` 是否内置 MMP/MMPD 多节点启动脚本。
 - MMP 模式需要的节点角色、配置文件名、端口矩阵和共享存储要求。
 - 单镜像多容器部署时是否支持通过环境变量声明节点编号、调度节点和数据节点。
 
@@ -22,7 +23,7 @@
 1. 先拉起单节点容器，确认基础目录：
 
    ```bash
-   docker run -d --name shentong-single -p 2003:2003 shentongdata/shentongdb:7.0.8.191204-342
+   docker run -d --name shentong-single -p 2003:2003 teamide/shentong:7.0.8
    docker exec shentong-single sh -lc 'env | sort; find "${SZ_OSCAR_HOME:-/}" -maxdepth 4 -type f | sort | head -200'
    ```
 
@@ -37,14 +38,14 @@
    ```yaml
    services:
      shentong-mmp-1:
-       image: shentongdata/shentongdb:7.0.8.191204-342
+       image: teamide/shentong:7.0.8
        hostname: shentong-mmp-1
        ports:
          - "2003:2003"
        networks: [shentong-mmp]
 
      shentong-mmp-2:
-       image: shentongdata/shentongdb:7.0.8.191204-342
+       image: teamide/shentong:7.0.8
        hostname: shentong-mmp-2
        networks: [shentong-mmp]
 
@@ -58,7 +59,7 @@
 5. 使用 go-shentong 的 E2E DSN 指向调度/入口节点：
 
    ```text
-   SYSDBA/SYSDBA@127.0.0.1:2003?questionph=true
+   sysdba/szoscar55@127.0.0.1:2003/OSRDB?questionph=true
    ```
 
    如果 MMP 入口节点要求显式服务名或库名，再在端口后追加 `/数据库名`。
