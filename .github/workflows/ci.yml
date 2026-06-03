@@ -10,14 +10,17 @@ env:
   SHENTONG_IMAGE: "shentongdata/shentongdb:7.0.8.191204-342"
   SHENTONG_CONTAINER: "go-shentong-e2e"
   SHENTONG_PORT: "2003"
-  SHENTONG_DATABASE: "OSCRDB"
-  SHENTONG_E2E_DSN: "SYSDBA/SYSDBA@127.0.0.1:2003/OSCRDB?questionph=true"
+  SHENTONG_E2E_DSN: "SYSDBA/SYSDBA@127.0.0.1:2003?questionph=true"
 
 jobs:
   test:
     name: Go 1.25.8 + Shentong E2E
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CGO_ENABLED: "1"
+      PKG_CONFIG_PATH: ${{ github.workspace }}
+      LD_LIBRARY_PATH: ${{ github.workspace }}/third_party/shentong/aci/lib/amd64
 
     steps:
       - name: Checkout
@@ -36,6 +39,15 @@ jobs:
           sudo apt-get install -y pkg-config
           sudo apt-get install -y libaio1 || sudo apt-get install -y libaio1t64
 
+      - name: Validate bundled ACI client library
+        run: |
+          set -euxo pipefail
+          test -f third_party/shentong/aci/include/aci.h
+          test -f third_party/shentong/aci/lib/amd64/libaci.so
+          test "$(git hash-object third_party/shentong/aci/lib/amd64/libaci.so)" = "916a5c91241193c1337cf089654473a6e8c1d59e"
+          pkg-config --cflags --libs aci
+          ldd third_party/shentong/aci/lib/amd64/libaci.so || true
+
       - name: Start ShentongDB container
         run: |
           set -euxo pipefail
@@ -46,83 +58,13 @@ jobs:
             "$SHENTONG_IMAGE"
           docker ps --filter "name=$SHENTONG_CONTAINER"
 
-      - name: Prepare ACI client library
-        run: |
-          set -euxo pipefail
-          mkdir -p .ci/aci/lib
-
-          docker exec "$SHENTONG_CONTAINER" sh -lc 'env | sort || true'
-          find_aci_lib() {
-            docker exec "$SHENTONG_CONTAINER" sh -lc '
-              set -eu
-              for root in "${SZ_OSCAR_HOME:-}" /opt/ShenTong /opt/shentong_packs /opt /usr/local /usr; do
-                [ -n "$root" ] || continue
-                [ -d "$root" ] || continue
-                found="$(find "$root" -type f -name libaci.so 2>/dev/null | head -n 1 || true)"
-                if [ -n "$found" ]; then
-                  printf "%s\n" "$found"
-                  exit 0
-                fi
-              done
-              exit 1
-            ' || true
-          }
-
-          ACI_LIB=""
-          for attempt in $(seq 1 60); do
-            ACI_LIB="$(find_aci_lib)"
-            if [ -n "$ACI_LIB" ]; then
-              break
-            fi
-            echo "等待容器完成神通安装并生成 libaci.so: ${attempt}/60"
-            docker logs --tail 20 "$SHENTONG_CONTAINER" || true
-            sleep 5
-          done
-
-          if [ -z "$ACI_LIB" ]; then
-            echo "未在容器中找到 libaci.so，输出候选动态库和 ACI 文件用于定位。"
-            docker exec "$SHENTONG_CONTAINER" sh -lc '
-              find /opt/ShenTong /opt/shentong_packs /usr/local /usr \
-                -maxdepth 6 \
-                -type f \( -name "*.so" -o -iname "*aci*" \) \
-                2>/dev/null | sort | head -300
-            ' || true
-            exit 1
-          fi
-
-          ACI_LIB_DIR="$(dirname "$ACI_LIB")"
-          docker cp "$SHENTONG_CONTAINER:$ACI_LIB_DIR/." .ci/aci/lib/
-
-          cat > .ci/aci/aci.pc <<EOF
-          includedir=${GITHUB_WORKSPACE}/include
-          libdir=${GITHUB_WORKSPACE}/.ci/aci/lib
-
-          Name: aci
-          Description: ShenTong Database Client
-          Version: 7.0.8
-          Cflags: -I\${includedir}
-          Libs: -L\${libdir} -laci
-          EOF
-
-          export PKG_CONFIG_PATH="${GITHUB_WORKSPACE}/.ci/aci"
-          pkg-config --cflags --libs aci
-          ldd .ci/aci/lib/libaci.so || true
-
       - name: Go test
-        env:
-          CGO_ENABLED: "1"
-          PKG_CONFIG_PATH: ${{ github.workspace }}/.ci/aci
-          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/aci/lib
         run: |
           set -euxo pipefail
           go version
           go test -count=1 ./...
 
       - name: Shentong E2E test
-        env:
-          CGO_ENABLED: "1"
-          PKG_CONFIG_PATH: ${{ github.workspace }}/.ci/aci
-          LD_LIBRARY_PATH: ${{ github.workspace }}/.ci/aci/lib
         run: |
           set -euxo pipefail
           go test -tags e2e -count=1 -v ./...

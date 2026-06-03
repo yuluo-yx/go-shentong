@@ -5,6 +5,13 @@
 *.so
 *.dylib
 
+# 神通 ACI 内置客户端库需要随仓库提交。
+!third_party/shentong/aci/lib/**/*.dll
+!third_party/shentong/aci/lib/**/*.so
+
+# 刷新 third_party 制品时使用的本地临时下载目录。
+.download/
+
 # Test binary, built with `go test -c`
 *.test
 

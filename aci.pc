@@ -1,5 +1,6 @@
-includedir=/root/shentong/include/
-libdir=/root/shentong/lib/linux64
+prefix=${pcfiledir}
+includedir=${prefix}/third_party/shentong/aci/include
+libdir=${prefix}/third_party/shentong/aci/lib/amd64
 
 Name: aci
 Description: ShenTong Database Client

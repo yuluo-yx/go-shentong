@@ -7,7 +7,7 @@
 当前仓库可以确认的事实只有两类：
 
 - 驱动侧头文件暴露了 MPP 相关 ACI 属性：`ACI_ATTR_MPP_IMP`、`ACI_ATTR_MPP_LOAD_NODENUM` 和 `ACI_ATTR_ENABLE_DISPATCH`。
-- 本次 CI 采用的单节点镜像为 `shentongdata/shentongdb:7.0.8.191204-342`，目标是验证 go-shentong 在 Go 1.25.8 下可以通过 ACI 客户端连接单节点神通数据库。
+- 本次 CI 采用的单节点镜像为 `shentongdata/shentongdb:7.0.8.191204-342`，目标是验证 go-shentong 在 Go 1.25.8 下可以通过仓库内置 ACI 客户端连接单节点神通数据库。
 
 尚未确认的部分：
 
@@ -58,12 +58,14 @@
 5. 使用 go-shentong 的 E2E DSN 指向调度/入口节点：
 
    ```text
-   SYSDBA/SYSDBA@127.0.0.1:2003/OSCRDB?questionph=true
+   SYSDBA/SYSDBA@127.0.0.1:2003?questionph=true
    ```
+
+   如果 MMP 入口节点要求显式服务名或库名，再在端口后追加 `/数据库名`。
 
 ## 后续验收标准
 
 - MMP workflow 至少启动 2 个容器节点。
 - E2E 可以通过入口节点完成建表、插入、查询和事务回滚。
-- CI 日志需要输出节点配置摘要、监听端口和 `libaci.so` 来源路径。
+- CI 日志需要输出节点配置摘要、监听端口和仓库内置 `third_party/shentong/aci/lib/amd64/libaci.so` 校验结果。
 - 若 MMP 需要 license、共享存储或专用初始化命令，workflow 必须通过 GitHub Actions secret 或显式环境变量接入，不能在仓库中硬编码敏感信息。
