@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	shentong "github.com/Mystery00/go-shentong"
+	shentong "github.com/yuluo-yx/go-shentong"
 )
 
 var initDriverOnce sync.Once
