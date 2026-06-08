@@ -1,3 +1,3 @@
-module github.com/Mystery00/go-shentong
+module github.com/yuluo-yx/go-shentong
 
 go 1.25.8
